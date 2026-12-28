@@ -66,4 +66,4 @@ make ql        # open a preview directly via qlmanage -p fixtures/hornedlizard.s
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Licenses of bundled dependencies: [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt)

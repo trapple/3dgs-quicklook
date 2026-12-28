@@ -41,7 +41,11 @@ targets:
   SPZQuickLook:
     type: application
     platform: macOS
-    sources: [SPZQuickLook, Shared]
+    sources:
+      - SPZQuickLook
+      - Shared
+      - path: THIRD_PARTY_LICENSES.txt
+        buildPhase: resources
     info:
       path: SPZQuickLook/Info.plist
       properties:

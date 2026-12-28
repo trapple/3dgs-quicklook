@@ -66,4 +66,4 @@ make ql        # qlmanage -p fixtures/hornedlizard.spz で直接プレビュー�
 
 ## ライセンス
 
-[MIT](LICENSE)
+[MIT](LICENSE)。同梱している依存のライセンスは [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) を参照してください

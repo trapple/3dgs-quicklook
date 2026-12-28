@@ -28,6 +28,7 @@ Developer ID 署名 + 公証済みのバイナリを GitHub Release で配布し
 - `scripts/release.sh`: precheck (main / clean / pushed / tag 未存在 / 証明書 / 公証プロファイル / gh 認証) → 署名ビルド
   (`ENABLE_HARDENED_RUNTIME=YES`, `--timestamp`, `CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO`) → notarytool submit --wait →
   staple → zip → tag + GitHub Release → cask の version/sha256 書き換え → tap へ push
+- 静的リンクしている依存のライセンス表示は `THIRD_PARTY_LICENSES.txt` にまとめ、アプリの Resources に同梱する。依存を増減・更新したら合わせて直す
 - `set -euo pipefail`、全ステップ Fail Fast
 - 開発ビルド (`make build` / `make install`) は ad-hoc 署名のまま
 
