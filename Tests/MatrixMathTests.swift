@@ -9,13 +9,6 @@ final class MatrixMathTests: XCTestCase {
         XCTAssertEqual(p.x, 1); XCTAssertEqual(p.y, 2); XCTAssertEqual(p.z, 3); XCTAssertEqual(p.w, 1)
     }
 
-    func testRotationHalfPiAboutYMapsXToMinusZ() {
-        let m = matrixRotation(radians: .pi / 2, axis: SIMD3<Float>(0, 1, 0))
-        let p = m * SIMD4<Float>(1, 0, 0, 1)
-        XCTAssertEqual(p.x, 0, accuracy: 1e-6)
-        XCTAssertEqual(p.z, -1, accuracy: 1e-6)
-    }
-
     func testPerspectiveMapsNearAndFarPlane() {
         let near: Float = 0.1, far: Float = 100
         let m = matrixPerspectiveRH(fovYRadians: .pi / 3, aspect: 1.0, near: near, far: far)

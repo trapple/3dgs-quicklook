@@ -4,21 +4,47 @@ import MetalKit
 /// マウス入力をオービットカメラに変換する MTKView。
 /// 背景色は SplatRenderer の clear が透明 (0,0,0,0) なのを利用し、layer の背景色で切り替える
 final class SplatMetalView: MTKView {
+    static let darkBackgroundColor = CGColor(red: 0x26 / 255.0, green: 0x26 / 255.0, blue: 0x26 / 255.0, alpha: 1)
+    static let lightBackgroundColor = CGColor(red: 0xd9 / 255.0, green: 0xd9 / 255.0, blue: 0xd9 / 255.0, alpha: 1)
+
     private let sceneRenderer: SplatSceneRenderer
 
-    var isDarkBackground = true {
+    private var isDarkBackground = true {
         didSet { applyBackgroundColor() }
     }
 
     /// true ならスクロール/ピンチを view 自身で処理する (単体ビューア用)。
-    /// QL 拡張ではホスト window のイベントモニタ経由で zoom/pan が呼ばれるため false のまま
+    /// QL 拡張ではホスト window のイベントモニタ経由で zoom/handleScroll が呼ばれるため false のまま
     var handlesScrollEventsDirectly = false
 
-    init(device: MTLDevice, sceneRenderer: SplatSceneRenderer) {
+    /// 読み込み結果を表示するビューを組み立てる (単体ビューアと QL 拡張で共用)
+    static func make(showing result: SplatLoadResult) async throws -> SplatMetalView {
+        guard let device = MTLCreateSystemDefaultDevice() else {
+            throw SplatLoaderError.noGPU
+        }
+        let sceneRenderer = try SplatSceneRenderer(device: device, camera: OrbitCamera(bounds: result.bounds))
+        try await sceneRenderer.add(points: result.points)
+
+        let view = SplatMetalView(device: device, sceneRenderer: sceneRenderer)
+        view.installOverlayButtons()
+        if result.truncatedCount > 0 {
+            view.showTruncationWarning(count: result.truncatedCount)
+        }
+        return view
+    }
+
+    /// 親ビュー全体に広げて載せる
+    func embed(in parent: NSView) {
+        frame = parent.bounds
+        autoresizingMask = [.width, .height]
+        parent.addSubview(self)
+    }
+
+    private init(device: MTLDevice, sceneRenderer: SplatSceneRenderer) {
         self.sceneRenderer = sceneRenderer
         super.init(frame: .zero, device: device)
-        colorPixelFormat = .bgra8Unorm_srgb
-        depthStencilPixelFormat = .depth32Float
+        colorPixelFormat = SplatSceneRenderer.colorPixelFormat
+        depthStencilPixelFormat = SplatSceneRenderer.depthPixelFormat
         sampleCount = 1
         clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
         delegate = sceneRenderer
@@ -36,9 +62,7 @@ final class SplatMetalView: MTKView {
 
     // spec: ダーク #262626 ⇄ ライト #d9d9d9
     private func applyBackgroundColor() {
-        layer?.backgroundColor = isDarkBackground
-            ? CGColor(red: 0x26 / 255.0, green: 0x26 / 255.0, blue: 0x26 / 255.0, alpha: 1)
-            : CGColor(red: 0xd9 / 255.0, green: 0xd9 / 255.0, blue: 0xd9 / 255.0, alpha: 1)
+        layer?.backgroundColor = isDarkBackground ? Self.darkBackgroundColor : Self.lightBackgroundColor
     }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -122,9 +146,18 @@ final class SplatMetalView: MTKView {
         needsDisplay = true
     }
 
-    func pan(deltaX: CGFloat, deltaY: CGFloat) {
+    private func pan(deltaX: CGFloat, deltaY: CGFloat) {
         sceneRenderer.camera.pan(deltaX: Float(deltaX), deltaY: Float(deltaY))
         needsDisplay = true
+    }
+
+    /// 支配軸で判定: 縦スクロール = ズーム、横スクロール = パン
+    func handleScroll(_ event: NSEvent) {
+        if abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) {
+            pan(deltaX: event.scrollingDeltaX, deltaY: 0)
+        } else {
+            zoom(magnificationDelta: event.scrollingDeltaY * 0.01)
+        }
     }
 
     override func scrollWheel(with event: NSEvent) {
@@ -132,12 +165,7 @@ final class SplatMetalView: MTKView {
             super.scrollWheel(with: event)
             return
         }
-        // 支配軸で判定: 縦スクロール = ズーム、横スクロール = パン
-        if abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) {
-            pan(deltaX: event.scrollingDeltaX, deltaY: 0)
-        } else {
-            zoom(magnificationDelta: event.scrollingDeltaY * 0.01)
-        }
+        handleScroll(event)
     }
 
     override func magnify(with event: NSEvent) {
@@ -150,7 +178,7 @@ final class SplatMetalView: MTKView {
 
     // MARK: - オーバーレイ (背景切替 + 上下反転ボタン + 省略警告)
 
-    func installBackgroundToggle() {
+    private func installOverlayButtons() {
         let backgroundButton = overlayButton(
             symbolName: "circle.lefthalf.filled", help: "背景色を切り替え",
             action: #selector(toggleBackground(_:))
@@ -189,7 +217,7 @@ final class SplatMetalView: MTKView {
     }
 
     /// 上限超過はサイレントに切り捨てず必ず可視化する (spec)
-    func showTruncationWarning(count: Int) {
+    private func showTruncationWarning(count: Int) {
         let label = NSTextField(labelWithString: "⚠︎ \(count.formatted()) 個のスプラットを省略")
         label.font = .systemFont(ofSize: 11)
         label.textColor = .systemYellow

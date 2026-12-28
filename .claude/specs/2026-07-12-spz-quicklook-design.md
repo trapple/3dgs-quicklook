@@ -48,14 +48,14 @@ SPZQuickLook.app (ホスト。拡張の登録 + .ply/.spz の単体ビューア)
 │   ├── SplatMetalView         … MTKView + MetalSplatter SplatRenderer + 背景切替ボタン
 │   ├── SplatSceneRenderer     … MTKViewDelegate。SplatRenderer に viewport を渡して描画
 │   ├── OrbitCamera            … 自作オービットカメラ (ドラッグ回転 + ズーム + パン)
-│   ├── SPZLoader              … SplatIO で .spz/.ply をデコード + bbox 計算
+│   ├── SplatLoader              … SplatIO で .spz/.ply をデコード + bbox 計算
 │   └── MatrixMath / SplatBounds
 └── PreviewExtension.appex (com.apple.quicklook.preview)
     └── PreviewViewController  … QLPreviewingController 実装。入口
 ※ MetalSplatter (SPM: MetalSplatter + SplatIO) は両ターゲットにリンク
 ```
 
-- **PreviewViewController**: `preparePreviewOfFile(at:)` で URL を受け取り、SPZLoader でロード → SplatMetalView を載せる薄い層。マウスドラッグ / スクロール / ピンチのイベントは AppKit で直接拾う (QL ホスト内では SwiftUI ジェスチャにピンチ/スクロールが配送されない glb-quicklook の知見)
+- **PreviewViewController**: `preparePreviewOfFile(at:)` で URL を受け取り、SplatLoader でロード → SplatMetalView を載せる薄い層。マウスドラッグ / スクロール / ピンチのイベントは AppKit で直接拾う (QL ホスト内では SwiftUI ジェスチャにピンチ/スクロールが配送されない glb-quicklook の知見)
 - **SplatMetalView / OrbitCamera**: MTKView の draw ループで SplatRenderer に viewport (view/projection 行列) を渡して描画。右上に背景色切替ボタンを 1 つだけ置く
 - 依存は当初 **MetalSplatter の 1 パッケージだけ** (SPZ v4 対応で zstd と spz-swift を追加)。純 Swift SPM パッケージなので glb-quicklook の GLTFKit2 (バイナリ XCFramework の vendor 取得) より単純に、XcodeGen の SPM 依存としてそのまま宣言する
 - ビルドは **XcodeGen (project.yml)** でプロジェクト定義をテキスト管理 (.xcodeproj は git 管理外)。Makefile に `gen` / `build` / `install` / `test` / `ql` / `reset` / `fixtures` ターゲット (既存 2 プロジェクトと同一パターン)
@@ -67,7 +67,7 @@ SPZQuickLook.app (ホスト。拡張の登録 + .ply/.spz の単体ビューア)
 ## データフロー
 
 1. Finder でスペースキー → 拡張プロセス起動 → `preparePreviewOfFile(at url:)`
-2. SPZLoader が SplatIO で .spz を読み込み (gzip 展開 + デコードはライブラリ内部、バックグラウンド実行)
+2. SplatLoader が SplatIO で .spz を読み込み (gzip 展開 + デコードはライブラリ内部、バックグラウンド実行)
 3. デコードした点群を SplatRenderer に追加し、MTKView の draw ループで描画 (深度ソート + アルファブレンドはライブラリ内部)
 4. 全 position からバウンディングボックスを計算し、モデル全体が収まるよう初期カメラ距離を決定
 5. ドラッグ = オービット、縦スクロール / ピンチ = ズーム、**Shift+ドラッグ / 右ドラッグ = パン**。自動回転なし
@@ -79,6 +79,7 @@ SPZQuickLook.app (ホスト。拡張の登録 + .ply/.spz の単体ビューア)
 
 - gzip 展開失敗・ヘッダ不正・非対応バージョン (SPZ 5 以降) → `preparePreviewOfFile` から throw し、Quick Look 標準のフォールバック (ファイル情報表示) に任せる。壊れた 3D 表示を出さない
 - ガウシアン数上限を設ける (具体値は実機の描画性能を見て実装時に確定)。**上限超過時は「⚠︎ N 個省略」をオーバーレイで可視化**し、サイレントに切り捨てない (ifc-quicklook の三角形上限と同じ方針)
+- 描画中のエラーはログに出し、自動では再試行しない (次の入力時に改めて描画する)。ソート未完了によるフレームドロップだけを再試行する
 - タイムアウトは設けない (Quick Look 自体が拡張プロセスを管理・強制終了するため二重管理になる)
 
 ## テスト方針
@@ -87,7 +88,7 @@ SPZQuickLook.app (ホスト。拡張の登録 + .ply/.spz の単体ビューア)
 
 **開発ループ**: `make build` → アプリを一度起動して拡張登録 (`pluginkit -m` で確認) → `qlmanage -p fixtures/sample.spz` で直接プレビュー起動。
 
-**自動テスト**: SPZLoader のデコード結果検証が中心。ヘッダ値 (numPoints / shDegree)・ガウシアン数・bbox の期待値を固定した XCTest。
+**自動テスト**: SplatLoader のデコード結果検証が中心。ヘッダ値 (numPoints / shDegree)・ガウシアン数・bbox の期待値を固定した XCTest。
 
 **テスト用アセット** (`fixtures/` に取得。取得元は実装時に確定 — 候補: Babylon.js サンプルアセット、nianticlabs/spz のテストデータ、Scaniverse 公開シーン):
 
@@ -149,7 +150,7 @@ MetalSplatter 1.0.1 が使う spz-swift 2.1.0 は v3 までしか読めず、上
 
 ## スコープ外 (将来の拡張候補)
 
-- **RealityKit `GaussianSplatComponent` への乗り換え (積極検討)**: macOS 27 正式リリース + Xcode 27 GA が揃ったら、描画層を MetalSplatter から Apple ネイティブ API に乗り換えることをぜひ試したい。SplatIO/spz-swift のデコード結果 (position/scale/rotation/opacity/SH) を `GaussianSplatResource.BufferResource` (LowLevelBuffer + BufferDescriptor) に流し込む形で、パーサ層はそのまま流用できる見込み。WWDC26「Explore advances in RealityKit」参照。SPZLoader を描画層から分離しておくのはこの乗り換えを見据えた設計判断
+- **RealityKit `GaussianSplatComponent` への乗り換え (積極検討)**: macOS 27 正式リリース + Xcode 27 GA が揃ったら、描画層を MetalSplatter から Apple ネイティブ API に乗り換えることをぜひ試したい。SplatIO/spz-swift のデコード結果 (position/scale/rotation/opacity/SH) を `GaussianSplatResource.BufferResource` (LowLevelBuffer + BufferDescriptor) に流し込む形で、パーサ層はそのまま流用できる見込み。WWDC26「Explore advances in RealityKit」参照。SplatLoader を描画層から分離しておくのはこの乗り換えを見据えた設計判断
 - Finder サムネイル拡張
 - .splat / .ksplat / .sog 対応 (.splat は SplatIO 対応済みなので UTI 追加だけで可能。.sog は SplatIO の対応待ち)
 - SPZ 4 の書き込み (読み込みは対応済み。「SPZ バージョン 4 の読み込み」参照) と、SPZ 5 以降の対応

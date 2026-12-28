@@ -1,5 +1,4 @@
 import Cocoa
-import MetalKit
 import OSLog
 
 /// 単体ビューア (ダブルクリックで開いた .ply/.spz を表示)。
@@ -22,7 +21,7 @@ final class ViewerViewController: NSViewController {
     override func loadView() {
         view = NSView(frame: NSRect(x: 0, y: 0, width: 900, height: 640))
         view.wantsLayer = true
-        view.layer?.backgroundColor = CGColor(red: 0x26 / 255.0, green: 0x26 / 255.0, blue: 0x26 / 255.0, alpha: 1)
+        view.layer?.backgroundColor = SplatMetalView.darkBackgroundColor
 
         statusLabel.textColor = .white
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -39,25 +38,13 @@ final class ViewerViewController: NSViewController {
     }
 
     private func load() async {
-        guard let device = MTLCreateSystemDefaultDevice() else {
-            statusLabel.stringValue = "Metal が利用できません"
-            return
-        }
         do {
-            let result = try await SPZLoader.load(url: url)
-            let sceneRenderer = try SplatSceneRenderer(device: device, camera: OrbitCamera(bounds: result.bounds))
-            try await sceneRenderer.add(points: result.points)
-
-            let splatView = SplatMetalView(device: device, sceneRenderer: sceneRenderer)
+            let splatView = try await SplatMetalView.make(showing: SplatLoader.load(url: url))
             splatView.handlesScrollEventsDirectly = true
-            splatView.frame = view.bounds
-            splatView.autoresizingMask = [.width, .height]
-            view.addSubview(splatView)
-            splatView.installBackgroundToggle()
-            if result.truncatedCount > 0 {
-                splatView.showTruncationWarning(count: result.truncatedCount)
-            }
+            splatView.embed(in: view)
             statusLabel.removeFromSuperview()
+        } catch SplatLoaderError.noGPU {
+            statusLabel.stringValue = "Metal が利用できません"
         } catch {
             // Fail Fast: 理由を明示して画面に出す (silent にしない)
             Self.logger.error("viewer load failed for \(self.url.lastPathComponent, privacy: .public): \(error, privacy: .public)")

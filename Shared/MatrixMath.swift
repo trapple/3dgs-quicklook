@@ -18,7 +18,3 @@ func matrixTranslation(_ t: SIMD3<Float>) -> simd_float4x4 {
     m.columns.3 = SIMD4<Float>(t.x, t.y, t.z, 1)
     return m
 }
-
-func matrixRotation(radians: Float, axis: SIMD3<Float>) -> simd_float4x4 {
-    simd_float4x4(simd_quatf(angle: radians, axis: simd_normalize(axis)))
-}
