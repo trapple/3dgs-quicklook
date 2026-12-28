@@ -4,7 +4,7 @@ English | [日本語](README-ja.md)
 
 A macOS viewer for 3D Gaussian Splatting files:
 
-- **.spz** — Quick Look preview with the spacebar in Finder
+- **.spz** (versions 1–4) — Quick Look preview with the spacebar in Finder
 - **.ply (3DGS)** — standalone viewer window (double-click / Open With). The spacebar preview stays with Apple's Preview/Hydra system handler: registering the same UTI from a third-party Quick Look extension is not selected (verified on macOS 26.4; this priority is not documented in Apple's public APIs)
 
 Native implementation with Metal ([MetalSplatter](https://github.com/scier/MetalSplatter)) — no WebView, no auto-rotation.
@@ -40,6 +40,8 @@ ply2spz input.ply                    # writes input.spz next to it
 ply2spz input.ply ~/Desktop/out.spz  # explicit output
 ply2spz input.ply -f                 # overwrite existing output
 ```
+
+The output is SPZ version 3. Version 4 files are accepted as input.
 
 Installed to your PATH by Homebrew (bundled inside the app at `Contents/Helpers/ply2spz`).
 

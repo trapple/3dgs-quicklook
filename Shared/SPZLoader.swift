@@ -18,8 +18,8 @@ enum SPZLoader {
     static let maxSplatCount = 4_000_000
 
     static func load(url: URL) async throws -> SplatLoadResult {
-        // 失敗 (gzip 破損・ヘッダ不正・非対応バージョン) は SplatIO がそのまま throw する (Fail Fast)
-        let all = try await AutodetectSceneReader(url).readAll()
+        // 失敗 (gzip 破損・ヘッダ不正・非対応バージョン) はリーダーがそのまま throw する (Fail Fast)
+        let all = try await SplatFileReader.readAll(url)
         guard !all.isEmpty else { throw SPZLoaderError.emptyScene }
         let kept = all.count > maxSplatCount ? Array(all.prefix(maxSplatCount)) : all
         return SplatLoadResult(

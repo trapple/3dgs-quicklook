@@ -4,7 +4,7 @@
 
 3D Gaussian Splatting ファイルの macOS ビューアです:
 
-- **.spz** — Finder のスペースキーで Quick Look プレビュー
+- **.spz** (バージョン 1〜4) — Finder のスペースキーで Quick Look プレビュー
 - **.ply (3DGS)** — 単体ビューアウィンドウ (ダブルクリック / このアプリケーションで開く)。.ply のスペースキープレビューは Apple の Preview/Hydra 系システムハンドラが優先され、同じ UTI を第三者 QL 拡張に登録しても選択されないことを macOS 26.4 で実機確認しています (この優先順位は Apple の公開仕様には明記されていません)
 
 Metal ([MetalSplatter](https://github.com/scier/MetalSplatter)) によるネイティブ実装 — WebView なし、自動回転なし。
@@ -40,6 +40,8 @@ ply2spz input.ply                    # 隣に input.spz を出力
 ply2spz input.ply ~/Desktop/out.spz  # 出力先を指定
 ply2spz input.ply -f                 # 既存ファイルを上書き
 ```
+
+出力は SPZ バージョン 3 です。入力にはバージョン 4 の .spz も使えます。
 
 Homebrew でインストールすると PATH に入ります (実体はアプリ内 `Contents/Helpers/ply2spz`)。
 

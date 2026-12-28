@@ -57,7 +57,7 @@ SPZQuickLook.app (ホスト。拡張の登録 + .ply/.spz の単体ビューア)
 
 - **PreviewViewController**: `preparePreviewOfFile(at:)` で URL を受け取り、SPZLoader でロード → SplatMetalView を載せる薄い層。マウスドラッグ / スクロール / ピンチのイベントは AppKit で直接拾う (QL ホスト内では SwiftUI ジェスチャにピンチ/スクロールが配送されない glb-quicklook の知見)
 - **SplatMetalView / OrbitCamera**: MTKView の draw ループで SplatRenderer に viewport (view/projection 行列) を渡して描画。右上に背景色切替ボタンを 1 つだけ置く
-- 依存は **MetalSplatter の 1 パッケージだけ**。純 Swift SPM パッケージなので glb-quicklook の GLTFKit2 (バイナリ XCFramework の vendor 取得) より単純に、XcodeGen の SPM 依存としてそのまま宣言する
+- 依存は当初 **MetalSplatter の 1 パッケージだけ** (SPZ v4 対応で zstd と spz-swift を追加)。純 Swift SPM パッケージなので glb-quicklook の GLTFKit2 (バイナリ XCFramework の vendor 取得) より単純に、XcodeGen の SPM 依存としてそのまま宣言する
 - ビルドは **XcodeGen (project.yml)** でプロジェクト定義をテキスト管理 (.xcodeproj は git 管理外)。Makefile に `gen` / `build` / `install` / `test` / `ql` / `reset` / `fixtures` ターゲット (既存 2 プロジェクトと同一パターン)
 - 対象 UTI: Apple 公式 UTI が無いため `UTImportedTypeDeclarations` で自己宣言
   - 識別子: `com.nianticlabs.spz` (フォーマット提供元 Niantic の逆引きドメイン)
@@ -77,7 +77,7 @@ SPZQuickLook.app (ホスト。拡張の登録 + .ply/.spz の単体ビューア)
 
 ## エラーハンドリング (Fail Fast)
 
-- gzip 展開失敗・ヘッダ不正・非対応バージョン (SPZ 4 等の将来フォーマットで読めないもの) → `preparePreviewOfFile` から throw し、Quick Look 標準のフォールバック (ファイル情報表示) に任せる。壊れた 3D 表示を出さない
+- gzip 展開失敗・ヘッダ不正・非対応バージョン (SPZ 5 以降) → `preparePreviewOfFile` から throw し、Quick Look 標準のフォールバック (ファイル情報表示) に任せる。壊れた 3D 表示を出さない
 - ガウシアン数上限を設ける (具体値は実機の描画性能を見て実装時に確定)。**上限超過時は「⚠︎ N 個省略」をオーバーレイで可視化**し、サイレントに切り捨てない (ifc-quicklook の三角形上限と同じ方針)
 - タイムアウトは設けない (Quick Look 自体が拡張プロセスを管理・強制終了するため二重管理になる)
 
@@ -134,11 +134,24 @@ SPZQuickLook.app (ホスト。拡張の登録 + .ply/.spz の単体ビューア)
 - 配布: app バンドル内 `Contents/Helpers/ply2spz` に同梱 (アプリと一緒に署名・公証)。Homebrew cask の `binary` stanza で PATH にリンク
 - ビルド統合: Makefile / release.sh が xcodebuild 後に Helpers へコピーし、アプリを再署名する
 
+## SPZ バージョン 4 の読み込み (2026-12-24 追加)
+
+MetalSplatter 1.0.1 が使う spz-swift 2.1.0 は v3 までしか読めず、上流にも v4 対応がない (2026-12-24 時点)。v4 で変わったのはコンテナで、属性のエンコードは v3 と同じなので、コンテナの読み取りだけを自前で持つ。仕様の正は [nianticlabs/spz](https://github.com/nianticlabs/spz) v3.0.0 の README と `src/cc/load-spz.cc`。
+
+- **形式**: 32 バイトの平文ヘッダ + 拡張レコード (任意) + TOC + 属性ごとに独立した ZSTD ストリーム (positions / alphas / colors / scales / rotations / sh の順。長さ 0 のストリームは省かれる)
+- **振り分け**: 先頭 4 バイトが `NGSP` なら v4 リーダー (`Shared/SPZV4Reader.swift`)、それ以外は従来どおり `AutodetectSceneReader`。窓口は `Shared/SplatFileReader.swift` で、アプリ・appex・ply2spz が共用する
+- **デコード**: 展開したストリームを spz-swift の `PackedGaussians` に入れ、量子化の復元と座標変換 (RUB → RDF) は v3 と同じコードを通す
+- **SH 4 次**: v4 は 4 次まで許すが SplatIO / MetalSplatter は 3 次までなので、4 次の係数を捨てて 3 次として表示する
+- **拡張レコード**: `tocByteOffset` で読み飛ばす
+- **検証**: TOC のサイズがヘッダからの計算値・ファイルサイズと一致しなければ、展開用メモリを確保する前に throw する。点数の上限は spz-swift の v3 以前と同じ 1,000 万
+- **追加した依存**: 公式の [facebook/zstd](https://github.com/facebook/zstd) (`libzstd`)。macOS の Compression framework に ZSTD がないため。spz-swift も `PackedGaussians` を使うため直接依存にした (MetalSplatter 経由で元から入っている)
+- 上流が v4 に対応したら、このリーダーは削除して乗り換える
+
 ## スコープ外 (将来の拡張候補)
 
 - **RealityKit `GaussianSplatComponent` への乗り換え (積極検討)**: macOS 27 正式リリース + Xcode 27 GA が揃ったら、描画層を MetalSplatter から Apple ネイティブ API に乗り換えることをぜひ試したい。SplatIO/spz-swift のデコード結果 (position/scale/rotation/opacity/SH) を `GaussianSplatResource.BufferResource` (LowLevelBuffer + BufferDescriptor) に流し込む形で、パーサ層はそのまま流用できる見込み。WWDC26「Explore advances in RealityKit」参照。SPZLoader を描画層から分離しておくのはこの乗り換えを見据えた設計判断
 - Finder サムネイル拡張
 - .splat / .ksplat / .sog 対応 (.splat は SplatIO 対応済みなので UTI 追加だけで可能。.sog は SplatIO の対応待ち)
-- SPZ 4 等の将来フォーマットバージョンの完全対応 (読めれば良い。書き込み系は対象外)
+- SPZ 4 の書き込み (読み込みは対応済み。「SPZ バージョン 4 の読み込み」参照) と、SPZ 5 以降の対応
 - アニメーション (動的スプラット列) 対応
 - Developer ID 署名 + 公証、Homebrew cask 等の配布整備 (glb-quicklook の配布整備 spec と同様、別フェーズで検討)

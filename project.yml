@@ -18,6 +18,13 @@ packages:
   MetalSplatter:
     url: https://github.com/scier/MetalSplatter
     exactVersion: 1.0.1
+  # SPZ v4 の読み込み用 (Shared/SPZV4Reader.swift)。spz-swift は MetalSplatter の依存と同じもの
+  spz-swift:
+    url: https://github.com/scier/spz-swift.git
+    exactVersion: 2.1.0
+  zstd:
+    url: https://github.com/facebook/zstd
+    exactVersion: 1.6.0
 
 schemes:
   SPZQuickLook:
@@ -66,6 +73,10 @@ targets:
         product: MetalSplatter
       - package: MetalSplatter
         product: SplatIO
+      - package: spz-swift
+        product: spz
+      - package: zstd
+        product: libzstd
 
   PreviewExtension:
     type: app-extension
@@ -99,16 +110,27 @@ targets:
         product: MetalSplatter
       - package: MetalSplatter
         product: SplatIO
+      - package: spz-swift
+        product: spz
+      - package: zstd
+        product: libzstd
 
   # .ply/.splat → .spz 変換 CLI。app の Contents/Helpers に同梱する
   # (コピーと再署名は Makefile / release.sh が行う)
   ply2spz:
     type: tool
     platform: macOS
-    sources: [CLI]
+    sources:
+      - CLI
+      - path: Shared/SplatFileReader.swift
+      - path: Shared/SPZV4Reader.swift
     dependencies:
       - package: MetalSplatter
         product: SplatIO
+      - package: spz-swift
+        product: spz
+      - package: zstd
+        product: libzstd
 
   UnitTests:
     type: bundle.unit-test
@@ -121,3 +143,12 @@ targets:
       - path: Shared/MatrixMath.swift
       - path: Shared/SplatBounds.swift
       - path: Shared/OrbitCamera.swift
+      - path: Shared/SplatFileReader.swift
+      - path: Shared/SPZV4Reader.swift
+    dependencies:
+      - package: MetalSplatter
+        product: SplatIO
+      - package: spz-swift
+        product: spz
+      - package: zstd
+        product: libzstd

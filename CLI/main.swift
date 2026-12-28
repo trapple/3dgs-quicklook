@@ -46,7 +46,7 @@ if FileManager.default.fileExists(atPath: outputURL.path), !force {
 }
 
 do {
-    let points = try await AutodetectSceneReader(inputURL).readAll()
+    let points = try await SplatFileReader.readAll(inputURL)
     guard !points.isEmpty else { fail("スプラットが 0 個です (3DGS ファイルではない可能性)") }
 
     let writer = try SPZSceneWriter(toFileAtPath: outputURL.path)
